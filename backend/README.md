@@ -275,7 +275,8 @@ All endpoints below require `Authorization: Bearer <access_token>`.
 - `DATABASE_URL`: Neon PostgreSQL connection string (`postgresql://...` or `postgresql+psycopg://...` with `?sslmode=require`; standard `postgresql://` and `postgres://` URLs are automatically normalized to `postgresql+psycopg://` for Psycopg 3)
 - `JWT_SECRET_KEY`: Strong random secret (`>= 32` characters)
 - `CORS_ORIGINS`: Comma-separated allowed frontend origins (e.g. `https://your-app.vercel.app`; wildcard `*` is stripped in production)
-- `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USE_TLS=true`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` (development `.dev_otp_outbox.txt` fallback is disabled in production)
+- `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` (production email delivery via Resend HTTPS API; note that `onboarding@resend.dev` is restricted to the Resend account owner's verified email until a custom sending domain is verified)
+- Optional local-development SMTP fallback: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USE_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL`
 
 ### Optional Production Environment Variables
 - `SMTP_FROM_NAME` (default `Swiggy Campus Saver`)

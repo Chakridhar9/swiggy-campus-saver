@@ -33,7 +33,14 @@ class Settings(BaseSettings):
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_MAX_ATTEMPTS: int = 5
 
-    # SMTP Email Delivery
+    # Email Delivery Provider ("resend" for production, optional "smtp" fallback in local dev)
+    EMAIL_PROVIDER: Literal["resend", "smtp"] = "resend"
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_EMAIL: str = ""
+    RESEND_FROM_NAME: str = "Swiggy Campus Saver"
+    RESEND_TIMEOUT_SECONDS: float = 15.0
+
+    # Optional Local-Development SMTP Email Delivery
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
@@ -118,6 +125,13 @@ class Settings(BaseSettings):
                 raise RuntimeError(
                     "Production SWIGGY_MCP_OAUTH_REDIRECT_URI cannot use localhost."
                 )
+
+    @property
+    def is_resend_configured(self) -> bool:
+        return bool(
+            self.RESEND_API_KEY.strip()
+            and self.RESEND_FROM_EMAIL.strip()
+        )
 
     @property
     def is_smtp_configured(self) -> bool:

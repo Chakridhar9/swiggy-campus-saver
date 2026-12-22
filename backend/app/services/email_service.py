@@ -4,12 +4,15 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
-from app.core.config import get_settings
+import httpx
+
+from app.core.config import Settings, get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
 DEV_OUTBOX_FILE = Path(".dev_otp_outbox.txt")
+RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 
 class EmailDeliveryError(Exception):
@@ -109,6 +112,105 @@ def build_otp_email_templates(
     return subject, text_body, html_body
 
 
+def _send_via_resend(
+    settings: Settings,
+    to_email: str,
+    subject: str,
+    body: str,
+    html_body: str | None,
+) -> None:
+    payload: dict[str, object] = {
+        "from": f"{settings.RESEND_FROM_NAME} <{settings.RESEND_FROM_EMAIL.strip()}>",
+        "to": [to_email],
+        "subject": subject,
+        "text": body,
+    }
+    if html_body:
+        payload["html"] = html_body
+
+    headers = {
+        "Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        response = httpx.post(
+            RESEND_EMAILS_URL,
+            headers=headers,
+            json=payload,
+            timeout=settings.RESEND_TIMEOUT_SECONDS,
+        )
+    except httpx.TimeoutException as exc:
+        logger.error("Resend email delivery timed out: %s", exc.__class__.__name__)
+        raise EmailDeliveryError(
+            "Email delivery service timed out. Please try again."
+        ) from exc
+    except httpx.HTTPError as exc:
+        logger.error("Resend email delivery failed: %s", exc.__class__.__name__)
+        raise EmailDeliveryError(
+            "Unable to deliver email via Resend."
+        ) from exc
+
+    if response.status_code < 200 or response.status_code >= 300:
+        logger.error(
+            "Resend email API rejected request (status=%s).",
+            response.status_code,
+        )
+        raise EmailDeliveryError(
+            "Unable to deliver email via Resend."
+        )
+
+    try:
+        data = response.json()
+    except ValueError as exc:
+        logger.error("Resend email API returned invalid JSON.")
+        raise EmailDeliveryError(
+            "Email delivery service returned an invalid response."
+        ) from exc
+
+    if not isinstance(data, dict) or not data.get("id"):
+        logger.error("Resend email API response missing message id.")
+        raise EmailDeliveryError(
+            "Email delivery service returned an unexpected response."
+        )
+
+    logger.info("OTP email dispatched via Resend.")
+
+
+def _send_via_smtp(
+    settings: Settings,
+    to_email: str,
+    subject: str,
+    body: str,
+    html_body: str | None,
+) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
+    msg["To"] = to_email
+    msg.set_content(body)
+    if html_body:
+        msg.add_alternative(html_body, subtype="html")
+
+    try:
+        with smtplib.SMTP(
+            settings.SMTP_HOST, settings.SMTP_PORT, timeout=15
+        ) as server:
+            server.ehlo()
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+                server.ehlo()
+            if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+            server.send_message(msg)
+        logger.info("OTP email dispatched via local SMTP.")
+    except Exception as exc:
+        logger.error("SMTP delivery failed: %s", exc.__class__.__name__)
+        raise EmailDeliveryError(
+            "Unable to deliver email via configured SMTP server."
+        ) from exc
+
+
 class EmailService:
     def send_email(
         self,
@@ -118,36 +220,30 @@ class EmailService:
         html_body: str | None = None,
     ) -> None:
         settings = get_settings()
+        is_production = settings.APP_ENV.lower() == "production"
+        provider = settings.EMAIL_PROVIDER.lower().strip()
 
-        if settings.is_smtp_configured:
-            msg = EmailMessage()
-            msg["Subject"] = subject
-            msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
-            msg["To"] = to_email
-            msg.set_content(body)
-            if html_body:
-                msg.add_alternative(html_body, subtype="html")
-
-            try:
-                with smtplib.SMTP(
-                    settings.SMTP_HOST, settings.SMTP_PORT, timeout=15
-                ) as server:
-                    server.ehlo()
-                    if settings.SMTP_USE_TLS:
-                        server.starttls()
-                        server.ehlo()
-                    if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                        server.login(
-                            settings.SMTP_USERNAME, settings.SMTP_PASSWORD
-                        )
-                    server.send_message(msg)
-                logger.info("OTP email dispatched via SMTP.")
-                return
-            except Exception as exc:
-                logger.error("SMTP delivery failed: %s", exc.__class__.__name__)
+        if is_production:
+            if provider != "resend" or not settings.is_resend_configured:
+                logger.error(
+                    "Production email delivery requires configured Resend provider."
+                )
                 raise EmailDeliveryError(
-                    "Unable to deliver email via configured SMTP server."
-                ) from exc
+                    "Email service is not configured for production."
+                )
+            _send_via_resend(settings, to_email, subject, body, html_body)
+            return
+
+        if provider == "resend":
+            if settings.is_resend_configured:
+                _send_via_resend(settings, to_email, subject, body, html_body)
+                return
+            if settings.is_smtp_configured:
+                _send_via_smtp(settings, to_email, subject, body, html_body)
+                return
+        elif provider == "smtp" and settings.is_smtp_configured:
+            _send_via_smtp(settings, to_email, subject, body, html_body)
+            return
 
         if settings.APP_ENV.lower() == "development" and settings.DEBUG:
             timestamp = datetime.now(timezone.utc).isoformat()
@@ -166,11 +262,11 @@ class EmailService:
                 encoding="utf-8",
             )
             logger.info(
-                "SMTP not configured; wrote local development email to .dev_otp_outbox.txt."
+                "Email provider not configured; wrote local development email to .dev_otp_outbox.txt."
             )
             return
 
-        logger.error("Email delivery attempted without SMTP configuration.")
+        logger.error("Email delivery attempted without configured email provider.")
         raise EmailDeliveryError(
             "Email service is not configured for this environment."
         )

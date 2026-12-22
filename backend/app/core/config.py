@@ -33,14 +33,14 @@ class Settings(BaseSettings):
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
     OTP_MAX_ATTEMPTS: int = 5
 
-    # Email Delivery Provider ("resend" for production, optional "smtp" fallback in local dev)
-    EMAIL_PROVIDER: Literal["resend", "smtp"] = "resend"
+    # Email Delivery Provider ("smtp" for Maileroo SMTP, or "resend")
+    EMAIL_PROVIDER: Literal["smtp", "resend"] = "smtp"
     RESEND_API_KEY: str = ""
     RESEND_FROM_EMAIL: str = ""
     RESEND_FROM_NAME: str = "Swiggy Campus Saver"
     RESEND_TIMEOUT_SECONDS: float = 15.0
 
-    # Optional Local-Development SMTP Email Delivery
+    # Maileroo / SMTP Email Delivery
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "Swiggy Campus Saver"
     SMTP_USE_TLS: bool = True
+    SMTP_TIMEOUT_SECONDS: float = 15.0
 
     # Food Discovery & Swiggy Food MCP
     FOOD_DISCOVERY_MODE: Literal["demo", "swiggy_mcp"] = "demo"
@@ -137,7 +138,7 @@ class Settings(BaseSettings):
     def is_smtp_configured(self) -> bool:
         return bool(
             self.SMTP_HOST.strip()
-            and self.SMTP_FROM_EMAIL.strip()
+            and (self.SMTP_USERNAME.strip() or self.SMTP_FROM_EMAIL.strip())
         )
 
     @property

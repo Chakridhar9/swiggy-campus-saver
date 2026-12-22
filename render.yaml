@@ -29,10 +29,18 @@ services:
       - key: CORS_ORIGINS
         sync: false
       - key: EMAIL_PROVIDER
-        value: resend
-      - key: RESEND_API_KEY
+        value: smtp
+      - key: SMTP_HOST
+        value: smtp.maileroo.com
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USE_TLS
+        value: "true"
+      - key: SMTP_USERNAME
         sync: false
-      - key: RESEND_FROM_EMAIL
+      - key: SMTP_PASSWORD
         sync: false
-      - key: RESEND_FROM_NAME
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_FROM_NAME
         value: Swiggy Campus Saver

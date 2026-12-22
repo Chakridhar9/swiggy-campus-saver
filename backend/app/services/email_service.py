@@ -184,9 +184,12 @@ def _send_via_smtp(
     body: str,
     html_body: str | None,
 ) -> None:
+    sender_email = (
+        settings.SMTP_USERNAME.strip() or settings.SMTP_FROM_EMAIL.strip()
+    )
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = f"{settings.SMTP_FROM_NAME} <{settings.SMTP_FROM_EMAIL}>"
+    msg["From"] = f"{settings.SMTP_FROM_NAME} <{sender_email}>"
     msg["To"] = to_email
     msg.set_content(body)
     if html_body:
@@ -194,7 +197,9 @@ def _send_via_smtp(
 
     try:
         with smtplib.SMTP(
-            settings.SMTP_HOST, settings.SMTP_PORT, timeout=15
+            settings.SMTP_HOST,
+            settings.SMTP_PORT,
+            timeout=settings.SMTP_TIMEOUT_SECONDS,
         ) as server:
             server.ehlo()
             if settings.SMTP_USE_TLS:
@@ -203,7 +208,17 @@ def _send_via_smtp(
             if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
                 server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
             server.send_message(msg)
-        logger.info("OTP email dispatched via local SMTP.")
+        logger.info("OTP email dispatched via SMTP.")
+    except smtplib.SMTPAuthenticationError as exc:
+        logger.error("SMTP authentication failed: %s", exc.__class__.__name__)
+        raise EmailDeliveryError(
+            "Unable to authenticate with configured SMTP server."
+        ) from exc
+    except TimeoutError as exc:
+        logger.error("SMTP delivery timed out: %s", exc.__class__.__name__)
+        raise EmailDeliveryError(
+            "SMTP email delivery timed out. Please try again."
+        ) from exc
     except Exception as exc:
         logger.error("SMTP delivery failed: %s", exc.__class__.__name__)
         raise EmailDeliveryError(
@@ -224,25 +239,43 @@ class EmailService:
         provider = settings.EMAIL_PROVIDER.lower().strip()
 
         if is_production:
-            if provider != "resend" or not settings.is_resend_configured:
-                logger.error(
-                    "Production email delivery requires configured Resend provider."
-                )
-                raise EmailDeliveryError(
-                    "Email service is not configured for production."
-                )
-            _send_via_resend(settings, to_email, subject, body, html_body)
-            return
-
-        if provider == "resend":
-            if settings.is_resend_configured:
-                _send_via_resend(settings, to_email, subject, body, html_body)
-                return
-            if settings.is_smtp_configured:
+            if provider == "smtp":
+                if not (
+                    settings.is_smtp_configured
+                    and settings.SMTP_USERNAME.strip()
+                    and settings.SMTP_PASSWORD
+                ):
+                    logger.error(
+                        "Production SMTP delivery requires SMTP_HOST, SMTP_USERNAME, and SMTP_PASSWORD."
+                    )
+                    raise EmailDeliveryError(
+                        "Email service is not configured for production."
+                    )
                 _send_via_smtp(settings, to_email, subject, body, html_body)
                 return
-        elif provider == "smtp" and settings.is_smtp_configured:
+
+            if provider == "resend":
+                if not settings.is_resend_configured:
+                    logger.error(
+                        "Production Resend delivery requires RESEND_API_KEY and RESEND_FROM_EMAIL."
+                    )
+                    raise EmailDeliveryError(
+                        "Email service is not configured for production."
+                    )
+                _send_via_resend(settings, to_email, subject, body, html_body)
+                return
+
+            logger.error("Unsupported EMAIL_PROVIDER in production.")
+            raise EmailDeliveryError(
+                "Email service is not configured for production."
+            )
+
+        if provider == "smtp" and settings.is_smtp_configured:
             _send_via_smtp(settings, to_email, subject, body, html_body)
+            return
+
+        if provider == "resend" and settings.is_resend_configured:
+            _send_via_resend(settings, to_email, subject, body, html_body)
             return
 
         if settings.APP_ENV.lower() == "development" and settings.DEBUG:

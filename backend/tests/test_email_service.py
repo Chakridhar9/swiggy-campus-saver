@@ -70,6 +70,9 @@ def test_provider_configuration_detection() -> None:
     resend_cfg = _resend_settings()
     assert resend_cfg.is_resend_configured is True
 
+    normalized = _maileroo_prod_settings(EMAIL_PROVIDER=" SMTP ")
+    assert normalized.EMAIL_PROVIDER == "smtp"
+
 
 def test_registration_and_password_reset_templates() -> None:
     reg_subject, reg_text, reg_html = build_otp_email_templates(

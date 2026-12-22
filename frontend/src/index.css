@@ -1,0 +1,56 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-brand-orange: #FC8019;
+  --color-brand-charcoal: #282C3F;
+  --color-brand-bg: #FAFAF8;
+  --color-brand-white: #FFFFFF;
+  --color-brand-success: #16A34A;
+  --color-brand-warning: #F59E0B;
+
+  --font-sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Red Hat Display", var(--font-sans);
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-brand-bg: #14161f;
+  --color-brand-white: #1e2130;
+  --color-brand-charcoal: #f4f5f7;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+  }
+
+  :root {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--color-brand-charcoal);
+    background-color: var(--color-brand-bg);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+    background-color: var(--color-brand-bg);
+    color: var(--color-brand-charcoal);
+  }
+}

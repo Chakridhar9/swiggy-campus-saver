@@ -262,7 +262,28 @@ All endpoints below require `Authorization: Bearer <access_token>`.
 - All queries are scoped strictly to the authenticated student (`get_current_student`).
 - Passwords, OTPs, JWTs, and other students' records are never accessed or sent to an LLM.
 
-## 12. Run Tests
+## 12. Production Deployment (Render + Neon PostgreSQL + Vercel)
+
+### Render Configuration (`render.yaml`)
+- **Root Directory:** `backend`
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/health` (and `/health/database` to verify Neon PostgreSQL connectivity)
+
+### Required Production Environment Variables
+- `APP_ENV=production` (`DEBUG` is forced to `false` in production)
+- `DATABASE_URL`: Neon PostgreSQL connection string (`postgresql://...` or `postgresql+psycopg://...` with `?sslmode=require`; standard `postgresql://` and `postgres://` URLs are automatically normalized to `postgresql+psycopg://` for Psycopg 3)
+- `JWT_SECRET_KEY`: Strong random secret (`>= 32` characters)
+- `CORS_ORIGINS`: Comma-separated allowed frontend origins (e.g. `https://your-app.vercel.app`; wildcard `*` is stripped in production)
+- `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USE_TLS=true`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` (development `.dev_otp_outbox.txt` fallback is disabled in production)
+
+### Optional Production Environment Variables
+- `SMTP_FROM_NAME` (default `Swiggy Campus Saver`)
+- `APP_TIMEZONE` (default `Asia/Kolkata`)
+- `FOOD_DISCOVERY_MODE` (`demo` or `swiggy_mcp`)
+- `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`
+
+## 13. Run Tests
 
 ```powershell
 # All backend tests

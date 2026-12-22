@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     @classmethod
     def validate_postgres_url(cls, value: str) -> str:
         trimmed = value.strip()
+        if trimmed.startswith("postgres://"):
+            trimmed = "postgresql+psycopg://" + trimmed[len("postgres://") :]
+        elif trimmed.startswith("postgresql://"):
+            trimmed = "postgresql+psycopg://" + trimmed[len("postgresql://") :]
+
         if not trimmed.startswith("postgresql"):
             raise ValueError(
                 "DATABASE_URL must be a valid PostgreSQL connection string."
@@ -86,6 +91,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         if self.APP_ENV.lower() == "production":
+            self.DEBUG = False
             secret = self.JWT_SECRET_KEY.strip()
             if (
                 not secret
@@ -97,6 +103,21 @@ class Settings(BaseSettings):
                     "Production requires a strong JWT_SECRET_KEY of at least 32 characters."
                 )
         return self
+
+    def assert_production_runtime_safe(self) -> None:
+        if self.APP_ENV.lower() != "production":
+            return
+        db_lower = self.DATABASE_URL.lower()
+        if "localhost" in db_lower or "127.0.0.1" in db_lower:
+            raise RuntimeError(
+                "Production DATABASE_URL cannot point to localhost or 127.0.0.1."
+            )
+        if self.FOOD_DISCOVERY_MODE == "swiggy_mcp":
+            mcp_uri = self.SWIGGY_MCP_OAUTH_REDIRECT_URI.lower()
+            if "localhost" in mcp_uri or "127.0.0.1" in mcp_uri:
+                raise RuntimeError(
+                    "Production SWIGGY_MCP_OAUTH_REDIRECT_URI cannot use localhost."
+                )
 
     @property
     def is_smtp_configured(self) -> bool:

@@ -16,6 +16,7 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    settings.assert_production_runtime_safe()
     logger.info(
         "Starting %s (env=%s, version=%s)",
         settings.APP_NAME,
